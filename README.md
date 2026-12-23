@@ -91,6 +91,6 @@ git tag -f v1 <commit> && git push -f origin v1
 python -m unittest discover -s tests -t .
 ```
 
-The canary runs the shared workflows against pxr-arch, pxr-usd-shade and
-pxr-tf on every push, and builds pxr-arch's Conan package; it uploads
-nothing.
+The canary runs the shared workflows against pxr-arch (no Python) and
+pxr-tf (Python bindings) on every push, tests both on Linux, macOS and
+Windows, and builds pxr-arch's Conan package; it uploads nothing.

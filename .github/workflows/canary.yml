@@ -27,10 +27,20 @@ jobs:
       repository: untwine/pxr-arch
       python: none
 
-  test-shade-linux:
+  test-tf-linux:
     uses: ./.github/workflows/test-linux.yml
     with:
-      repository: untwine/pxr-usd-shade
+      repository: untwine/pxr-tf
+
+  test-tf-macos:
+    uses: ./.github/workflows/test-macos.yml
+    with:
+      repository: untwine/pxr-tf
+
+  test-tf-windows:
+    uses: ./.github/workflows/test-windows.yml
+    with:
+      repository: untwine/pxr-tf
 
   # Builds the Conan package without uploading it, which the release workflow only does once approved.
   conan-package-arch:

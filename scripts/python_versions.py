@@ -3,8 +3,7 @@
 Usage: python_versions.py conan|pypi
 conan: reads PYTHON (none, optional or required), writes the versions to build as a JSON list ('' builds without
        bindings) and the version the tests build their bindings for.
-pypi:  writes the CIBW_BUILD selector, which names free-threaded builds too: cibuildwheel only builds those it
-       enables by default, as for 3.14t.
+pypi:  writes the CIBW_BUILD selector.
 """
 
 import json
@@ -13,6 +12,8 @@ import sys
 
 # Python versions published: wheels to PyPI, Conan packages with bindings.
 PYPI = ("3.9", "3.10", "3.11", "3.12", "3.13", "3.14")
+# Free-threaded wheels too; cibuildwheel rejects a selector for a version without one.
+FREE_THREADED = ("3.14",)
 CONAN = ("3.10", "3.11", "3.12", "3.13", "3.14")
 # The tests build their bindings against the published Conan packages, so this must be one of CONAN.
 TEST = "3.12"
@@ -28,7 +29,8 @@ def conan(mode):
 
 def pypi():
     """The cibuildwheel selector of every published wheel."""
-    return {"cibw-build": " ".join(f"cp{n}-* cp{n}t-*" for n in (v.replace(".", "") for v in PYPI))}
+    builds = [f"cp{v.replace('.', '')}-*" for v in PYPI] + [f"cp{v.replace('.', '')}t-*" for v in FREE_THREADED]
+    return {"cibw-build": " ".join(builds)}
 
 
 def main():

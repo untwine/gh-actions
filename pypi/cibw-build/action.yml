@@ -5,7 +5,7 @@ description: >
 
 outputs:
   cibw-build:
-    description: "CIBW_BUILD selector, like 'cp312-* cp312t-*'"
+    description: "CIBW_BUILD selector, like 'cp313-* cp314-* cp314t-*'"
     value: ${{ steps.check.outputs.cibw-build }}
 
 runs:

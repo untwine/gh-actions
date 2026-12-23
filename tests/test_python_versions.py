@@ -36,8 +36,11 @@ class PythonVersionsTest(unittest.TestCase):
 
     def test_pypi_selector(self):
         selector = python_versions.pypi()["cibw-build"].split()
-        self.assertEqual(selector[:2], ["cp39-*", "cp39t-*"])
-        self.assertEqual(len(selector), 2 * len(python_versions.PYPI))
+        self.assertEqual(selector[0], "cp39-*")
+        self.assertIn("cp314t-*", selector)
+        self.assertNotIn("cp39t-*", selector)
+        self.assertEqual(len(selector), len(python_versions.PYPI) + len(python_versions.FREE_THREADED))
+        self.assertLessEqual(set(python_versions.FREE_THREADED), set(python_versions.PYPI))
 
     def test_rejects_a_misspelt_python_mode(self):
         for mode in ("nnoe", "", "Optional"):

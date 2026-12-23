@@ -1,0 +1,101 @@
+name: publish-conan
+
+# Shared: called by each pxr-* repository's conan.yml.
+on:
+  workflow_call:
+    inputs:
+      python:
+        description: "Python bindings: none, optional or required"
+        type: string
+        default: optional
+    secrets:
+      CLOUDSMITH_API_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the release
+    runs-on: ubuntu-latest
+    outputs:
+      python-versions: ${{ steps.python.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Skipped if GitHub gives no commit, so that the next step fails.
+      - uses: actions/checkout@v7
+        if: job.workflow_sha
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .untwine-ci
+
+      - id: python
+        uses: ./.untwine-ci/conan/python
+        with:
+          python: ${{ inputs.python }}
+
+      - uses: ./.untwine-ci/check-tag
+
+  build:
+    name: >-
+      Build for ${{ matrix.os }}
+      (Python ${{ matrix.python || 'none' }})
+    needs: check
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ linux-intel, linux-arm, windows, macos-intel, macos-arm ]
+        # '' builds without Python bindings.
+        python: ${{ fromJSON(needs.check.outputs.python-versions) }}
+        include:
+          - os: linux-intel
+            runs-on: ubuntu-latest
+          - os: linux-arm
+            runs-on: ubuntu-24.04-arm
+          - os: windows
+            runs-on: windows-latest
+          - os: macos-intel
+            runs-on: macos-15-intel
+          - os: macos-arm
+            runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Skipped if GitHub gives no commit, so that the next step fails.
+      - uses: actions/checkout@v7
+        if: job.workflow_sha
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .untwine-ci
+
+      - uses: ./.untwine-ci/conan/package
+        with:
+          package: ${{ github.event.repository.name }}
+          python: ${{ matrix.python }}
+          id: ${{ matrix.os }}-${{ matrix.python || 'none' }}
+
+  upload:
+    name: Review and upload
+    needs: build
+    environment: release
+    runs-on: ubuntu-latest
+    steps:
+      # Skipped if GitHub gives no commit, so that the next step fails.
+      - uses: actions/checkout@v7
+        if: job.workflow_sha
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .untwine-ci
+
+      - uses: ./.untwine-ci/conan/upload
+        with:
+          package: ${{ github.event.repository.name }}
+          username: jeremy-retailleau
+          api-key: ${{ secrets.CLOUDSMITH_API_KEY }}

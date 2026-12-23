@@ -1,0 +1,17 @@
+name: List the PyPI Python versions
+description: >
+  Give the cibuildwheel selector of the wheels to build, from the versions in
+  scripts/python_versions.py, free-threaded ones included.
+
+outputs:
+  cibw-build:
+    description: "CIBW_BUILD selector, like 'cp312-* cp312t-*'"
+    value: ${{ steps.check.outputs.cibw-build }}
+
+runs:
+  using: composite
+  steps:
+    - id: check
+      name: List the Python versions
+      shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/../../scripts/python_versions.py" pypi

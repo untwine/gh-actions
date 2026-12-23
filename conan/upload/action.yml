@@ -1,0 +1,57 @@
+name: Upload Conan packages
+description: >
+  Upload the packages saved by conan/package in this run to the untwine
+  remote on Cloudsmith, and report the uploaded recipe revision in the run
+  summary. Needs conan/setup checked out next to it in .untwine-ci.
+
+inputs:
+  package:
+    description: "Conan package name, the repository's name"
+    required: true
+  username:
+    description: "Cloudsmith user to log in as"
+    required: true
+  api-key:
+    description: "Cloudsmith API key of that user, from a secret"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.x'
+
+    - uses: ./.untwine-ci/conan/setup
+
+    - uses: actions/download-artifact@v7
+      with:
+        pattern: conan-package-*
+        path: ${{ runner.temp }}/packages
+
+    - name: Upload packages
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        USERNAME: ${{ inputs.username }}
+        API_KEY: ${{ inputs.api-key }}
+      run: |
+        for f in "$RUNNER_TEMP"/packages/*/package.tgz; do
+          conan cache restore "$f"
+        done
+        conan remote login untwine "$USERNAME" -p "$API_KEY"
+        for attempt in 1 2 3; do
+          if conan upload "$PACKAGE/*" -r untwine -c 2>&1 | tee "$RUNNER_TEMP/upload.log"; then
+            skipped=$(grep -c "Package '.*' already in server" "$RUNNER_TEMP/upload.log" || true)
+            if [[ "$skipped" -gt 0 ]]; then
+              echo "::warning::$skipped $PACKAGE package(s) were already on the remote and were not uploaded"
+            fi
+            ref=$(conan list "$PACKAGE/*#latest" -c --format=json \
+              | jq -er '."Local Cache" | to_entries[0] | "\(.key)#\(.value.revisions | keys[0])"')
+            echo "Uploaded \`$ref\`" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "Upload attempt $attempt failed; retrying in 30s..."
+          sleep 30
+        done
+        exit 1

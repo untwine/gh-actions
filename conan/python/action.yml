@@ -1,0 +1,30 @@
+name: Check the Conan Python mode
+description: >
+  Fail on a misspelt python mode, and turn it into the Python versions of the
+  Conan build, from the versions in scripts/python_versions.py; '' builds without
+  bindings. Also gives the version the tests build their bindings for.
+
+inputs:
+  python:
+    description: "Python bindings: none, optional or required"
+    required: true
+
+outputs:
+  versions:
+    description: "JSON list of the Python versions to build, '' for no bindings"
+    value: ${{ steps.check.outputs.versions }}
+  test-version:
+    description: "Python version the tests build their bindings for, one of the published versions"
+    value: ${{ steps.check.outputs.test-version }}
+
+runs:
+  using: composite
+  steps:
+    - id: check
+      name: Check the Python inputs
+      shell: bash
+      env:
+        PYTHON: ${{ inputs.python }}
+        # Windows runners have no python3 command.
+        INTERPRETER: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
+      run: '"$INTERPRETER" "$GITHUB_ACTION_PATH/../../scripts/python_versions.py" conan'

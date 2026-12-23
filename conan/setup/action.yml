@@ -1,0 +1,27 @@
+name: Set up Conan
+description: >
+  Install Conan, detect its default profile and add the untwine remote on
+  Cloudsmith. On Linux
+  x86-64, pin upstream's x86-64 baseline.
+
+inputs:
+  packages:
+    description: "Other pip packages to install alongside Conan, space-separated"
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Conan
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        BASELINE: ${{ runner.os == 'Linux' && runner.arch == 'X64' }}
+      run: |
+        pip install conan $PACKAGES
+        conan profile detect
+        conan remote add untwine https://conan.cloudsmith.io/untwine/conan/ --force
+        if [[ "$BASELINE" == "true" ]]; then
+          # Pin upstream's x86-64 baseline instead of the runner GCC's default, AVX2 and FMA.
+          printf '[conf]\ntools.build:cflags=["-march=x86-64"]\ntools.build:cxxflags=["-march=x86-64"]\n' >> "$(conan profile path default)"
+        fi

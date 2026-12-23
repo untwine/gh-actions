@@ -1,0 +1,69 @@
+name: canary
+
+# This repository's own CI: run the shared workflows against real repositories before moving the v1 tag.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-arch-linux:
+    uses: ./.github/workflows/test-linux.yml
+    with:
+      repository: untwine/pxr-arch
+      python: none
+
+  test-arch-macos:
+    uses: ./.github/workflows/test-macos.yml
+    with:
+      repository: untwine/pxr-arch
+      python: none
+
+  test-arch-windows:
+    uses: ./.github/workflows/test-windows.yml
+    with:
+      repository: untwine/pxr-arch
+      python: none
+
+  test-shade-linux:
+    uses: ./.github/workflows/test-linux.yml
+    with:
+      repository: untwine/pxr-usd-shade
+
+  # Builds the Conan package without uploading it, which the release workflow only does once approved.
+  conan-package-arch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: untwine/pxr-arch
+
+      - uses: actions/checkout@v7
+        with:
+          path: .untwine-ci
+
+      - uses: ./.untwine-ci/conan/package
+        with:
+          package: pxr-arch
+          id: canary-arch
+
+  wheels-arch:
+    uses: ./.github/workflows/publish-pypi.yml
+    with:
+      repository: untwine/pxr-arch
+      vendor: true
+
+  wheels-arch-dev:
+    uses: ./.github/workflows/publish-pypi.yml
+    with:
+      repository: untwine/pxr-arch
+      dev: true
+      vendor: true
+
+  wheels-tf:
+    uses: ./.github/workflows/publish-pypi.yml
+    with:
+      repository: untwine/pxr-tf
+

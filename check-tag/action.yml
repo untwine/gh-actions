@@ -1,0 +1,13 @@
+name: Check the release tag
+description: >
+  Fail unless v<version>, after the pyproject files of the released commit
+  GITHUB_SHA, names that commit. Run before building a release.
+
+runs:
+  using: composite
+  steps:
+    - name: Check the release tag
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+      run: python3 "$GITHUB_ACTION_PATH/../scripts/check_tag.py"

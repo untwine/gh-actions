@@ -1,0 +1,77 @@
+name: test-linux
+
+# Shared: called by each pxr-* repository's linux.yml, which keeps the triggers.
+on:
+  workflow_call:
+    inputs:
+      python:
+        description: "Python bindings: none, optional or required"
+        type: string
+        default: optional
+      repository:
+        description: "Repository to test, when not the caller's own (the canary)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CTEST_OUTPUT_ON_FAILURE: True
+
+jobs:
+  test:
+    name: test-${{ matrix.os }}
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      matrix:
+        os: [ linux-intel, linux-arm ]
+        include:
+          - os: linux-intel
+            runs-on: ubuntu-latest
+          - os: linux-arm
+            runs-on: ubuntu-24.04-arm
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+
+      # Skipped if GitHub gives no commit, so that the next step fails.
+      - uses: actions/checkout@v7
+        if: job.workflow_sha
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .untwine-ci
+
+      - id: python
+        uses: ./.untwine-ci/conan/python
+        with:
+          python: ${{ inputs.python }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ steps.python.outputs.test-version }}
+
+      - name: Install Ninja
+        run: |
+          sudo apt update
+          sudo apt install -y ninja-build
+
+      - uses: ./.untwine-ci/conan/setup
+        with:
+          packages: pytest-cmake
+
+      - name: Build
+        shell: bash
+        run: >
+          conan build .
+          -o build_tests=True
+          ${{ inputs.python != 'none' && format('-o python_version={0}', steps.python.outputs.test-version) || '' }}
+          --options=*:shared=True
+          -c tools.cmake.cmaketoolchain:generator=Ninja
+          --build=missing
+
+      - name: Test
+        run: ctest --preset conan-release -VV --timeout 3600

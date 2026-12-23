@@ -1,0 +1,42 @@
+name: Build a Conan package
+description: >
+  Build the Conan package of the checked-out repository, with or without
+  Python bindings, and save it as a workflow artifact for conan/upload.
+  Needs conan/setup checked out next to it in .untwine-ci.
+
+inputs:
+  package:
+    description: "Conan package name, the repository's name"
+    required: true
+  python:
+    description: "Python version to build the bindings for, or empty for none"
+    default: ""
+  id:
+    description: "Unique in the run: the package is saved as the artifact conan-package-<id>"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v7
+      with:
+        python-version: ${{ inputs.python || '3.x' }}
+
+    - uses: ./.untwine-ci/conan/setup
+
+    - name: Create package
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        PYTHON: ${{ inputs.python }}
+      run: |
+        # Build this package, never a pxr-* dependency: a dependency built here would bake this runner's paths in.
+        options=()
+        if [[ -n "$PYTHON" ]]; then options=(-o python_version="$PYTHON"); fi
+        conan create . "${options[@]}" --build='missing:!pxr-*' --build="$PACKAGE/*"
+        conan cache save "$PACKAGE/*:*" --file="$RUNNER_TEMP/package.tgz"
+
+    - uses: actions/upload-artifact@v7
+      with:
+        name: conan-package-${{ inputs.id }}
+        path: ${{ runner.temp }}/package.tgz

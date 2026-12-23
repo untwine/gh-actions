@@ -1,0 +1,67 @@
+name: test-windows
+
+# Shared: called by each pxr-* repository's windows.yml, which keeps the triggers.
+on:
+  workflow_call:
+    inputs:
+      python:
+        description: "Python bindings: none, optional or required"
+        type: string
+        default: optional
+      repository:
+        description: "Repository to test, when not the caller's own (the canary)"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+env:
+  CTEST_OUTPUT_ON_FAILURE: True
+  # Avoid the just-in-time debugger where possible when running tests.
+  ARCH_AVOID_JIT: True
+
+jobs:
+  test:
+    name: test-windows
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+
+      # Skipped if GitHub gives no commit, so that the next step fails.
+      - uses: actions/checkout@v7
+        if: job.workflow_sha
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .untwine-ci
+
+      - id: python
+        uses: ./.untwine-ci/conan/python
+        with:
+          python: ${{ inputs.python }}
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ steps.python.outputs.test-version }}
+
+      - uses: ./.untwine-ci/conan/setup
+        with:
+          packages: pytest-cmake
+
+      - name: Build
+        shell: bash
+        run: >
+          conan build .
+          -o build_tests=True
+          -o precompiled_headers=True
+          ${{ inputs.python != 'none' && format('-o python_version={0}', steps.python.outputs.test-version) || '' }}
+          --options=*:shared=True
+          -c tools.cmake.cmaketoolchain:generator="Visual Studio 18 2026"
+          --build=missing
+
+      - name: Test
+        run: ctest --preset conan-release -VV -j4 --timeout 3600

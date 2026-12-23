@@ -1,0 +1,146 @@
+name: publish-pypi
+
+# Shared: called by each pxr-* repository's pypi.yml, which keeps the upload job (with pypi/upload),
+# since PyPI trusted publishing does not support uploads from a reusable workflow.
+on:
+  workflow_call:
+    inputs:
+      dev:
+        description: "Build the -dev wheel from pyproject-dev.toml"
+        type: boolean
+        default: false
+      vendor:
+        description: "Keep cibuildwheel's default repair, for a repository with no pxr-* dependency"
+        type: boolean
+        default: false
+      repository:
+        description: "Repository to build, when not the caller's own (the canary); its tag is not checked"
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check the release
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.project.outputs.name }}
+      cibw-build: ${{ steps.python.outputs.cibw-build }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+
+      - id: project
+        name: Name the distribution
+        shell: bash
+        env:
+          PROJECT: ${{ inputs.dev && 'pyproject-dev.toml' || 'pyproject.toml' }}
+        run: |
+          echo "name=$(python3 -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["project"]["name"])' "$PROJECT")" >> "$GITHUB_OUTPUT"
+
+      # Skipped if GitHub gives no commit, so that the next step fails.
+      - uses: actions/checkout@v7
+        if: job.workflow_sha
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .untwine-ci
+
+      - id: python
+        uses: ./.untwine-ci/pypi/cibw-build
+
+      # A release builds the caller's own tagged commit; only the canary builds another repository.
+      - uses: ./.untwine-ci/check-tag
+        if: ${{ !inputs.repository }}
+
+  build_wheels:
+    name: Build wheels for ${{ matrix.os }}
+    needs: check
+    runs-on: ${{ matrix.runs-on }}
+    strategy:
+      matrix:
+        os: [ linux-intel, linux-arm, windows, macos-intel, macos-arm ]
+        include:
+          - archs: auto64
+          - os: linux-intel
+            runs-on: ubuntu-latest
+          - os: linux-arm
+            runs-on: ubuntu-24.04-arm
+          - os: windows
+            runs-on: windows-latest
+          - os: macos-intel
+            runs-on: macos-15-intel
+          - os: macos-arm
+            runs-on: macos-latest
+            archs: auto64,universal2
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+
+      # Inside the project, since cibuildwheel copies only the project into its Linux container.
+      - uses: actions/checkout@v7
+        if: job.workflow_sha
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .untwine-ci
+
+      - name: Use pyproject config based on release type
+        if: inputs.dev
+        shell: bash
+        run: cp pyproject-dev.toml pyproject.toml
+
+      - name: Don't vendor the separately-packaged dependency libs into this wheel
+        if: ${{ !inputs.vendor }}
+        shell: bash
+        run: |
+          echo 'CIBW_REPAIR_WHEEL_COMMAND_MACOS=' >> "$GITHUB_ENV"
+          echo "CIBW_REPAIR_WHEEL_COMMAND_LINUX=auditwheel repair --exclude '*' -w {dest_dir} {wheel}" >> "$GITHUB_ENV"
+          echo 'CIBW_REPAIR_WHEEL_COMMAND_WINDOWS=' >> "$GITHUB_ENV"
+
+      - name: Build wheels
+        uses: pypa/cibuildwheel@v4.2.0
+        env:
+          CIBW_ARCHS: ${{ matrix.archs }}
+          CIBW_BUILD: ${{ needs.check.outputs.cibw-build }}
+          CIBW_TEST_REQUIRES: cmake
+          CIBW_TEST_COMMAND: python {project}/.untwine-ci/scripts/check_wheel.py --project {project}
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pxr-wheels-${{ needs.check.outputs.name }}-${{ matrix.os }}-${{ strategy.job-index }}
+          path: ./wheelhouse/*.whl
+
+  build_sdist:
+    name: Build source distribution
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ inputs.repository || github.repository }}
+
+      - name: Use pyproject config based on release type
+        if: inputs.dev
+        shell: bash
+        run: cp pyproject-dev.toml pyproject.toml
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.x'
+
+      - name: Build sdist
+        run: |
+          python -m pip install build
+          python -m build --sdist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pxr-sdist-${{ needs.check.outputs.name }}
+          path: dist/*.tar.gz

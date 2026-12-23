@@ -1,0 +1,39 @@
+name: Upload to PyPI
+description: >
+  Upload the wheels and source distribution built by the shared publish-pypi.yml
+  (its pxr-* artifacts) to
+  TestPyPI or PyPI, with trusted publishing and attestations. Call it from the
+  caller's own pypi.yml, in a job with environment "release" and
+  id-token: write: trusted publishing does not support reusable workflows.
+
+inputs:
+  repository:
+    description: "testpypi or pypi"
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: index
+      name: Check the repository
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+      run: |
+        case "$REPOSITORY" in
+          testpypi) echo "url=https://test.pypi.org/legacy/" >> "$GITHUB_OUTPUT" ;;
+          pypi) echo "url=https://upload.pypi.org/legacy/" >> "$GITHUB_OUTPUT" ;;
+          *) echo "::error::repository must be testpypi or pypi, not '$REPOSITORY'"; exit 1 ;;
+        esac
+
+    - uses: actions/download-artifact@v7
+      with:
+        pattern: pxr-*
+        path: dist
+        merge-multiple: true
+
+    - name: Publish to ${{ inputs.repository }}
+      uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        verbose: true
+        repository-url: ${{ steps.index.outputs.url }}

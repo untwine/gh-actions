@@ -29,11 +29,8 @@ _PXR_H = re.compile(r"/include/(pxr/\w+/pxr\.h)$")
 def load_library(path):
     """Open the library directly, as Plug does, with nothing preloaded."""
     if sys.platform == "win32":
-        # Windows has no RPATH: register the wheel DLL folders, so this checks the DLL and its dependencies only.
-        platlib = pathlib.Path(sysconfig.get_paths()["platlib"])
-        for folder in (platlib / "pxr" / ".libs", platlib / "bin"):
-            if folder.is_dir():
-                os.add_dll_directory(str(folder))
+        # Windows has no RPATH: register the folder of every pxr-* wheel's DLLs, as pxr/__init__.py does for imports.
+        os.add_dll_directory(str(pathlib.Path(sysconfig.get_paths()["platlib"]) / "pxr" / ".libs"))
     ctypes.CDLL(path)
 
 
